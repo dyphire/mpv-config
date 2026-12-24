@@ -297,11 +297,13 @@ function create_select_tracklist_type_menu_opener(opts)
 				if track.forced then h(t('forced')) end
 				if track.default then h(t('default')) end
 				if track.external then
-					local extension = track.title:match('%.([^%.]+)$')
-					if track.title and escaped_filename and extension then
-						track.title = trim(track.title:gsub(escaped_filename .. '%.?', ''):gsub('%.?([^%.]+)$', ''))
-						if track.title == '' or track.lang and track.title:lower() == track.lang:lower() then
-							track.title = nil
+					if track.title and escaped_filename then
+						local extension = track.title:match('%.([^%.]+)$')
+						if extension then
+							track.title = trim(track.title:gsub(escaped_filename .. '%.?', ''):gsub('%.?([^%.]+)$', ''))
+							if track.title == '' or track.lang and track.title:lower() == track.lang:lower() then
+								track.title = nil
+							end
 						end
 					end
 					h(t('external'))
@@ -805,7 +807,7 @@ function open_stream_quality_menu()
 	end)
 end
 
-function open_open_file_menu()
+function open_open_file_menu(directory, active_file)
 	if Menu:is_open('open-file') then
 		Menu:close()
 		return
@@ -813,22 +815,9 @@ function open_open_file_menu()
 
 	---@type Menu | nil
 	local menu
-	local directory
-	local active_file
-
-	if state.path == nil or is_protocol(state.path) then
-		directory = options.default_directory
-		active_file = nil
-	else
-		local serialized = serialize_path(state.path)
-		if serialized then
-			directory = serialized.dirname
-			active_file = serialized.path
-		end
-	end
 
 	if not directory then
-		msg.error('Couldn\'t serialize path "' .. state.path .. '".')
+		msg.error('Unspecified required argument - directory')
 		return
 	end
 

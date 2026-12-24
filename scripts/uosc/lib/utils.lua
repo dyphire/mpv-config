@@ -54,15 +54,14 @@ do
 
 	-- alphanum sorting for humans in Lua
 	-- http://notebook.kulchenko.com/algorithms/alphanumeric-natural-sorting-for-humans-in-lua
-	local function padnum(n, d)
-		return #d > 0 and ('%03d%s%.12f'):format(#n, n, tonumber(d) / (10 ^ #d))
-			or ('%03d%s'):format(#n, n)
+	local function padnum(n)
+		return ('%03d%s'):format(#n, n)
 	end
 
 	local function sort_lua(strings)
 		local tuples = {}
 		for i, f in ipairs(strings) do
-			tuples[i] = {f:lower():gsub('0*(%d+)%.?(%d*)', padnum), f}
+			tuples[i] = {f:lower():gsub('0*(%d+)', padnum), f}
 		end
 		table.sort(tuples, function(a, b)
 			return a[1] == b[1] and #b[2] < #a[2] or a[1] < b[1]
@@ -136,7 +135,7 @@ end
 function get_point_to_rectangle_proximity(point, rect)
 	local dx = math.max(rect.ax - point.x, point.x - rect.bx)
 	local dy = math.max(rect.ay - point.y, point.y - rect.by)
-	local distance = math.sqrt(math.max(0, dx)^2 + math.max(0, dy)^2)
+	local distance = math.sqrt(math.max(0, dx) ^ 2 + math.max(0, dy) ^ 2)
 	return distance + math.min(0, math.max(dx, dy))
 end
 
@@ -244,11 +243,11 @@ function points_to_bezier(points)
 	for i = 1, xy_pairs - 1 do
 		local p0x, p0y = get_xy(math.max(i - 1, 1))
 		local p1x, p1y = get_xy(i)
-		local p2x, p2y = get_xy(i+1)
+		local p2x, p2y = get_xy(i + 1)
 		local p3x, p3y = get_xy(math.min(i + 2, xy_pairs))
 		local cp1x, cp1y, cp2x, cp2y = catmullrom_to_bezier(p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y)
 		local n = #curve
-		curve[n+1], curve[n+2], curve[n+3], curve[n+4], curve[n+5], curve[n+6] =
+		curve[n + 1], curve[n + 2], curve[n + 3], curve[n + 4], curve[n + 5], curve[n + 6] =
 			cp1x, cp1y, cp2x, cp2y, p2x, p2y
 	end
 	return curve
@@ -296,8 +295,9 @@ end
 function format_time(seconds, max_seconds)
 	local human = mp.format_time(seconds)
 	if options.time_precision > 0 then
-		local formatted = string.format('%.' .. options.time_precision .. 'f', math.abs(seconds) % 1)
-		human = human .. '.' .. string.sub(formatted, 3)
+		local ms = math.floor(math.abs(seconds) * 1000 + 0.5)
+		local frac = math.floor(ms % 1000 * 10 ^ options.time_precision / 1000)
+		human = human .. '.' .. string.format('%0' .. options.time_precision .. 'd', frac)
 	end
 	if max_seconds then
 		local trim_length = (max_seconds < 60 and 7 or (max_seconds < 3600 and 4 or 0))
@@ -514,15 +514,38 @@ function get_adjacent_files(file_path, opts)
 		return
 	end
 	sort_strings(files)
-	local current_file_index
-	local paths = {}
+
+	-- If the current file was renamed or deleted,
+	-- insert its original name as a virtual entry.
+	local current_file_exists = false
+
 	for _, file in ipairs(files) do
-		local is_current_file = current_meta.basename == file
-		if is_current_file or not opts.types or has_any_extension(file, opts.types) then
-			paths[#paths + 1] = join_path(current_meta.dirname, file)
-			if is_current_file then current_file_index = #paths end
+		if file == current_meta.basename then
+			current_file_exists = true
+			break
 		end
 	end
+
+	if not current_file_exists then
+		files[#files + 1] = current_meta.basename
+		sort_strings(files)
+	end
+
+	local current_file_index
+	local paths = {}
+
+	for _, file in ipairs(files) do
+		local is_current_file = current_meta.basename == file
+
+		if is_current_file or not opts.types or has_any_extension(file, opts.types) then
+			paths[#paths + 1] = join_path(current_meta.dirname, file)
+
+			if is_current_file then
+				current_file_index = #paths
+			end
+		end
+	end
+
 	if not current_file_index then return end
 	return paths, current_file_index
 end
@@ -682,31 +705,27 @@ end
 function serialize_chapter_ranges(normalized_chapters)
 	local ranges = {}
 	local simple_ranges = {
-		{
-			name = 'openings',
+		openings = {
 			patterns = {
 				'^op ', '^op$', ' op$',
 				'^opening$', ' opening$',
 			},
 			requires_next_chapter = true,
 		},
-		{
-			name = 'intros',
+		intros = {
 			patterns = {
 				'^intro$', ' intro$',
 				'^avant$', '^prologue$',
 			},
 			requires_next_chapter = true,
 		},
-		{
-			name = 'endings',
+		endings = {
 			patterns = {
 				'^ed ', '^ed$', ' ed$',
 				'^ending ', '^ending$', ' ending$',
 			},
 		},
-		{
-			name = 'outros',
+		outros = {
 			patterns = {
 				'^outro$', ' outro$',
 				'^closing$', '^closing ',
@@ -714,12 +733,18 @@ function serialize_chapter_ranges(normalized_chapters)
 			},
 		},
 	}
+	local advanced_range_names = create_set({'ads'})
 	local sponsor_ranges = {}
 
-	-- Extend with alt patterns
-	for _, meta in ipairs(simple_ranges) do
-		local alt_patterns = config.chapter_ranges[meta.name] and config.chapter_ranges[meta.name].patterns
-		if alt_patterns then meta.patterns = itable_join(meta.patterns, alt_patterns) end
+	-- Extend simple ranges with user config
+	for name, config_meta in pairs(config.chapter_ranges) do
+		if not advanced_range_names[name] then
+			if simple_ranges[name] then
+				simple_ranges[name].patterns = itable_join(simple_ranges[name].patterns, config_meta.patterns)
+			else
+				simple_ranges[name] = config_meta
+			end
+		end
 	end
 
 	-- Clone chapters
@@ -728,8 +753,8 @@ function serialize_chapter_ranges(normalized_chapters)
 
 	for i, chapter in ipairs(chapters) do
 		-- Simple ranges
-		for _, meta in ipairs(simple_ranges) do
-			if config.chapter_ranges[meta.name] then
+		for name, meta in pairs(simple_ranges) do
+			if config.chapter_ranges[name] then
 				local match = itable_find(meta.patterns, function(p) return chapter.lowercase_title:find(p) end)
 				if match then
 					local next_chapter = chapters[i + 1]
@@ -737,7 +762,7 @@ function serialize_chapter_ranges(normalized_chapters)
 						ranges[#ranges + 1] = table_assign({
 							start = chapter.time,
 							['end'] = next_chapter and next_chapter.time or math.huge,
-						}, config.chapter_ranges[meta.name])
+						}, config.chapter_ranges[name])
 					end
 				end
 			end
@@ -1044,7 +1069,9 @@ function load_youtube_heatmap()
 	-- Match mpv's ytdl whitelist
 	if not (state.path:match('^https?://%w+%.youtube%.com/') or
 			state.path:match('^https?://youtube%.com/') or
-			state.path:match('^https?://youtu%.be/')) then return end
+			state.path:match('^https?://youtu%.be/')) then
+		return
+	end
 
 	local r = mp.get_property_native('user-data/mpv/ytdl/json-subprocess-result')
 	local ytdl_result = r and utils.parse_json(r.stdout)

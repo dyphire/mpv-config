@@ -594,7 +594,6 @@ function convert_danmaku_to_xml(danmaku_out)
     if #danmakus == 0 then
         show_message("弹幕内容为空，无法保存", 3)
         msg.verbose("弹幕内容为空，无法保存")
-        COMMENTS = {}
         return false
     end
 

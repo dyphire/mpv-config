@@ -257,7 +257,6 @@ mp.register_event('playback-restart', function(event)
 end)
 
 mp.add_hook("on_unload", 50, function()
-    FALLBACK_TRIGGER, COMMENTS, DELAY = false, nil, 0
     stop_time_observer()
     overlay_low:remove()
     overlay_high:remove()
@@ -280,6 +279,7 @@ mp.add_hook("on_unload", 50, function()
         end
     end
 
+    FALLBACK_TRIGGER, COMMENTS, DELAY = false, nil, 0
     DANMAKU = {sources = {}, count = 1}
     mp.set_property_native(DANMAKU_COUNT, 0)
     mp.set_property_bool(HAS_DANMAKU, false)
